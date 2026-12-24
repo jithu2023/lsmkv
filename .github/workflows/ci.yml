@@ -1,0 +1,30 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24'
+      - name: Vet
+        run: go vet ./...
+      - name: Test with the race detector (includes the SIGKILL crash test)
+        run: go test ./... -race -count=1 -v 2>&1 | tee test.log
+      - name: Benchmark
+        run: go run ./cmd/lsmbench -n 200000 | tee bench.md
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## Tests"
+            grep -E '^(--- |ok|FAIL)' test.log || true
+            echo
+            echo '```'
+            grep -E 'round [0-9]+:|bloom|levels' test.log || true
+            echo '```'
+            cat bench.md 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
